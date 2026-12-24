@@ -1,0 +1,10 @@
+{
+  "platform": "android",
+  "kind": "expo",
+  "name": "Number ATENKA",
+  "slug": "number-atenka",
+  "package": "id.my.kiospanel.numberatenka27.app",
+  "bundle": "id.my.kiospanel.numberatenka27.app",
+  "versionCode": 1,
+  "keySha256": "1E:EB:84:AB:89:B0:47:A0:06:C0:AE:A5:DA:8A:71:93:A7:E3:8E:EB:73:A3:F6:59:80:BE:CD:60:9C:8B:B2:3E"
+}
