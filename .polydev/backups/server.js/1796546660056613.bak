@@ -1,0 +1,64 @@
+require('dotenv').config();
+
+const TelegramBot = require('node-telegram-bot-api');
+
+const TOKEN = process.env.BOT_TOKEN;
+
+if (!TOKEN) {
+    console.log('Token Telegram belum diatur!');
+    process.exit(1);
+}
+
+const bot = new TelegramBot(TOKEN, {
+    polling: true
+});
+
+bot.onText(/\/start/, (msg) => {
+    const menu = {
+        reply_markup: {
+            keyboard: [
+                ['🔗 WA Pairing', '📡 Cek Status'],
+                ['❌ Disconnect', '❓ Bantuan']
+            ],
+            resize_keyboard: true
+        }
+    };
+
+    bot.sendMessage(
+        msg.chat.id,
+        '🤖 WA CHECKER\n\nSelamat datang! Pilih menu:',
+        menu
+    );
+});
+
+bot.on('message', (msg) => {
+    const chatId = msg.chat.id;
+    const text = msg.text;
+
+    if (text === '🔗 WA Pairing') {
+        bot.sendMessage(chatId,
+            'Fitur pairing akun sendiri akan disiapkan melalui proses koneksi yang aman.'
+        );
+    }
+
+    if (text === '📡 Cek Status') {
+        bot.sendMessage(chatId,
+            '📡 Status WhatsApp: Belum terhubung.'
+        );
+    }
+
+    if (text === '❌ Disconnect') {
+        bot.sendMessage(chatId,
+            'Belum ada sesi WhatsApp yang terhubung.'
+        );
+    }
+
+    if (text === '❓ Bantuan') {
+        bot.sendMessage(chatId,
+            'Gunakan menu WA Pairing untuk memulai dan Cek Status untuk melihat koneksi.'
+        );
+    }
+});
+
+console.log('BOT WA CHECKER BERHASIL DIJALANKAN');
+

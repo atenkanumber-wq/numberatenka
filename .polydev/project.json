@@ -1,0 +1,13 @@
+{
+  "name": "wa checker",
+  "templateId": "empty",
+  "agent": {
+    "profile": "light",
+    "planApproval": true,
+    "askUser": true
+  },
+  "devServerCommand": "pwd",
+  "scripts": {
+    "dev": "pwd"
+  }
+}

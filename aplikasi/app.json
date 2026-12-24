@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Number ATENKA",
+    "slug": "number-atenka",
+    "scheme": "numberatenka",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "backgroundColor": "#2563eb"
+        }
+      ]
+    ],
+    "android": {
+      "package": "id.my.kiospanel.numberatenka27.app",
+      "permissions": [],
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-android.png",
+        "backgroundColor": "#2563eb"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "id.my.kiospanel.numberatenka27.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    }
+  }
+}

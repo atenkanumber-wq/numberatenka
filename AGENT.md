@@ -1,0 +1,22 @@
+- Proyek ada di folder otp_bot/ (bot Telegram OTP). Entry file: otp_bot/bot.py. Requirements: otp_bot/requirements.txt.
+- Startup variables sudah diset: PY_FILE=otp_bot/bot.py, REQUIREMENTS_FILE=otp_bot/requirements.txt. .env ada di root dan dimuat otomatis (find_dotenv).
+- Dulu error karena startup mencari /app.py yang tidak ada.
+- WA Checker (Z-API phone-exists) ada di otp_bot/wachecker.py, tersambung ke bot.py lewat tombol menu "📲 WA Checker" (MENU key wachecker -> wa_checker). Kredensial di .env: ZAPI_INSTANCE_ID, ZAPI_TOKEN, ZAPI_CLIENT_TOKEN (dibaca di config.py).
+- Startup variables PY_FILE=otp_bot/bot.py dan REQUIREMENTS_FILE=otp_bot/requirements.txt sudah diset.
+- WA Checker sekarang: otp_bot/wa_checker.py (ZapiChecker, cek nomor via Z-API) dan otp_bot/wa_view.py (laporan HTML, file .txt, tombol inline wac:*). Logika di bot.py: wa_checker, wa_run (thread), _wa_job, wa_callback. otp_bot/wachecker.py sudah dihapus.
+- Z-API harus dari app.z-api.io (bukan Z-API Omni). Error "Instance not found" = pasangan ID/Token salah atau instance tidak ada.
+- WA Checker baru: otp_bot/wa_checker.py (get_checker, pairing per user lewat wa_service.js) dan otp_bot/wa_view.py. Tidak pakai Z-API. Variabel ZAPI_* sudah dihapus dari .env dan config.py.
+- wa_service.js (Baileys 7.1.0) dijalankan otomatis oleh bot.py (start_wa_service), port 3210, log di wa_service.log. Startup command tidak memanggil start.sh.
+- Node dipasang via pip nodejs-wheel-binaries di .local/lib/python3.12/site-packages/nodejs_wheel/bin/node (v24). npm CLI di .local/npm/package/bin/npm-cli.js.
+- Tombol WA CHECKER (wac:sess:<id>) muncul di bawah daftar nomor Get Number.
+- WA Checker (Baileys, bukan Z-API): otp_bot/wa_checker.py (WaLocal, get_checker, parse_numbers) dan otp_bot/wa_view.py (laporan, file .txt, tombol wac:*). Metode WA ada di class Bot di bot.py (wa_checker, _wa_pair_job, _wa_job, wa_callback, _wa_logout_job).
+- wa_service.js dijalankan start_wa_service() di main() sebelum Bot(...).run(). Port 127.0.0.1:3210, log wa_service.log, sesi wa_sessions/.
+- Tidak ada file wachecker.py dan variabel ZAPI_* lagi. Catatan Z-API lama di AGENT.md sudah tidak berlaku.
+- bot.py yang aktif sekarang otp_bot/bot.py (dipindah dari root, versi 8 Des, berisi WA Checker otomatis untuk user biasa dan mode manual untuk owner).
+- otp_bot/wa_checker.py juga berisi OWNER_IDS (env OWNER_ID), is_owner, teks dan keyboard WA_AUTO_*, wa_auto_menu_text.
+- Entry bot: otp_bot/bot.py. Fitur WA Checker terpasang lagi di sini: menu "📲 WA Checker" (MENU wachecker, REPLY_KB), tombol "📲 WA CHECKER" di render_session (wac:sess:<id>), handler wa_checker/wa_pair_run/_wa_job/wa_callback, dan start_wa_service() di main().
+- WA_ROOT = folder root panel (dua tingkat di atas bot.py). wa_service.js dicari di sana.
+- File yang dipakai tetap: otp_bot/bot.py dan otp_bot/wa_checker.py (versi 8 Des, dengan mode otomatis user biasa + mode manual owner). Salinan cadangan ada di backup/bot_terpakai.py dan backup/wa_checker_terpakai.py. Jangan ganti dengan versi lain kecuali user minta.
+- wa_service.js di root diganti dengan versi terbaru dari pengguna (8 Des, 17:50). Nama file harus tetap wa_service.js, jangan ada salinan "(1)".
+- Mini App (webapp.py) jalan di port 10071 dari run() bot; WEBAPP_URL di .env (https://numberatenka27.kiospanel.my.id). Nyala setelah init iVAS selesai, jadi startup bisa 60-80 detik.
+- bot_lama.py di otp_bot = salinan bot.py sebelum Mini App (cadangan).

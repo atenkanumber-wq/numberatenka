@@ -1,0 +1,10 @@
+# Project Notes — WA Checker (Telegram bot)
+
+## Menjalankan
+- Gunakan `sh start.sh` (membersihkan instance lama, pastikan versi benar, lalu start).
+- Jangan jalankan `node server.js` langsung lebih dari sekali — Telegram hanya mengizinkan satu polling per token (error `409 Conflict`).
+
+## Versi dependency (penting)
+- `node-telegram-bot-api` HARUS versi `0.67.0` (API klasik: `new TelegramBot(token, {polling:true})`).
+- Versi 2.x memakai API berbeda (`Bot`, `longPoll`) dan akan error `TypeError: TelegramBot is not a constructor`.
+- Jangan `npm install node-telegram-bot-api` tanpa pin versi — itu akan menaikkan ke 2.x.

@@ -1,0 +1,3 @@
+console.log("WA PAIRING SERVER SIAP");
+console.log("Node.js berjalan dengan baik");
+node server.js

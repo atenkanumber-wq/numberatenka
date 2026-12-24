@@ -1,0 +1,185 @@
+require('dotenv').config();
+
+const TelegramBot = require('node-telegram-bot-api');
+const QRCode = require('qrcode');
+const wa = require('./wa');
+
+const TOKEN = process.env.BOT_TOKEN;
+
+if (!TOKEN) {
+    console.log('Token Telegram belum diatur!');
+    process.exit(1);
+}
+
+const bot = new TelegramBot(TOKEN, {
+    polling: true
+});
+
+// Menyimpan chat yang sedang menunggu input nomor untuk pairing.
+const awaitingPairing = new Set();
+
+const MENU = {
+    reply_markup: {
+        keyboard: [
+            ['🔗 WA Pairing', '📡 Cek Status'],
+            ['❌ Disconnect', '❓ Bantuan']
+        ],
+        resize_keyboard: true
+    }
+};
+
+// ---- Event dari modul WA ----
+wa.onEvent = async (event, data) => {
+    const { chatId } = data;
+    if (!chatId) return;
+
+    switch (event) {
+        case 'qr': {
+            try {
+                const qrBuffer = await QRCode.toBuffer(data.qr, {
+                    width: 420,
+                    margin: 2
+                });
+                await bot.sendPhoto(chatId, qrBuffer, {
+                    caption: '📲 Scan QR ini di WhatsApp (Setelan > Perangkat tertaut > Tautkan perangkat).\n\nAtau kirim nomor untuk dapatkan kode pairing.'
+                });
+            } catch (e) {
+                await bot.sendMessage(chatId, '⚠️ Gagal membuat QR: ' + e.message);
+            }
+            break;
+        }
+        case 'pairing_code':
+            await bot.sendMessage(chatId,
+                '🔑 Kode Pairing kamu: `' + data.code + '`\n\nBuka WhatsApp > Setelan > Perangkat tertaut > Tautkan dengan nomor telepon, lalu masukkan kode ini.',
+                { parse_mode: 'Markdown' }
+            );
+            break;
+        case 'pairing_error':
+            await bot.sendMessage(chatId,
+                '❌ Gagal minta kode pairing: ' + data.error + '\nPastikan nomor benar (format 62...).'
+            );
+            break;
+        case 'connected':
+            await bot.sendMessage(chatId,
+                '✅ Berhasil terhubung ke WhatsApp!\n📞 Nomor: *' + data.phone + '*\n\nSekarang kamu bisa gunakan menu Cek Status.',
+                { parse_mode: 'Markdown' }
+            );
+            break;
+        case 'already_connected':
+            await bot.sendMessage(chatId, 'ℹ️ Sudah terhubung ke WhatsApp.');
+            break;
+        case 'busy':
+            await bot.sendMessage(chatId, '⏳ Proses koneksi sedang berjalan. Tunggu sebentar ya.');
+            break;
+        case 'closed':
+            await bot.sendMessage(chatId,
+                '🔌 Koneksi terputus (kode ' + data.code + '). Ketik WA Pairing untuk mencoba lagi.'
+            );
+            break;
+        case 'logged_out':
+            await bot.sendMessage(chatId,
+                '🚪 Sesi berakhir (logout). Ketik WA Pairing untuk tautkan ulang.'
+            );
+            break;
+    }
+};
+
+// ---- Perintah ----
+bot.onText(/\/start/, (msg) => {
+    bot.sendMessage(
+        msg.chat.id,
+        '🤖 WA CHECKER\n\nSelamat datang! Pilih menu:',
+        MENU
+    );
+});
+
+bot.on('message', async (msg) => {
+    const chatId = msg.chat.id;
+    const text = (msg.text || '').trim();
+
+    // Sedang menunggu input nomor untuk pairing.
+    if (awaitingPairing.has(chatId)) {
+        awaitingPairing.delete(chatId);
+
+        if (text.toLowerCase() === 'skip') {
+            await bot.sendMessage(chatId, '📲 Menyiapkan koneksi... Scan QR yang akan muncul.');
+            await wa.connect({ chatId });
+            return;
+        }
+
+        const normalized = normalizePhone(text);
+        if (!normalized) {
+            await bot.sendMessage(chatId,
+                '❌ Nomor tidak valid. Contoh: 6281234567890\nKetik /start lalu pilih WA Pairing untuk coba lagi.'
+            );
+            return;
+        }
+
+        await bot.sendMessage(chatId, '⏳ Menghubungkan ke ' + normalized + '...');
+        await wa.connect({ phoneNumber: normalized, chatId });
+        return;
+    }
+
+    switch (text) {
+        case '🔗 WA Pairing':
+            awaitingPairing.add(chatId);
+            await bot.sendMessage(chatId,
+                '📱 Kirim nomor WhatsApp yang mau ditautkan (format 62..., mis. 6281234567890).\n\nAtau ketik `skip` untuk pakai QR code.',
+                { reply_markup: { remove_keyboard: false } }
+            );
+            break;
+
+        case '📡 Cek Status': {
+            const st = wa.getStatus();
+            const label = {
+                idle: 'Belum terhubung.',
+                connecting: 'Sedang menghubungkan...',
+                connected: 'Terhubung ✅',
+                disconnected: 'Terputus.'
+            }[st.state] || 'Tidak diketahui.';
+            await bot.sendMessage(chatId,
+                '📡 Status WhatsApp: ' + label +
+                (st.phone ? '\n📞 Nomor: *' + st.phone + '*'' '')
+            );
+            break;
+        }
+
+        case '❌ Disconnect':
+            awaitingPairing.delete(chatId);
+            await wa.disconnect();
+            await bot.sendMessage(chatId, '✅ Sesi WhatsApp diputuskan dan data sesi dihapus.');
+            break;
+
+        case '❓ Bantuan':
+            await bot.sendMessage(chatId,
+                '📖 Cara pakai:\n\n' +
+                '1️⃣ Tekan *WA Pairing* lalu kirim nomor (62...) atau ketik `skip` untuk QR.\n' +
+                '2️⃣ Scan QR atau masukkan kode pairing di WhatsApp.\n' +
+                '3️⃣ Gunakan *Cek Status* untuk melihat koneksi.\n' +
+                '4️⃣ *Disconnect* untuk memutuskan sesi.',
+                { parse_mode: 'Markdown' }
+            );
+            break;
+    }
+});
+
+/**
+ * Normalisasi nomor ke format internasional (62...).
+ * Mengembalikan null jika tidak valid.
+ */
+function normalizePhone(raw) {
+    let digits = raw.replace(/\D/g, '');
+    if (!digits) return null;
+
+    if (digits.startsWith('0')) {
+        digits = '62' + digits.slice(1);
+    } else if (digits.startsWith('8')) {
+        digits = '62' + digits;
+    }
+
+    // Nomor WA: 10-15 digit.
+    if (digits.length < 10 || digits.length > 15) return null;
+    return digits;
+}
+
+console.log('BOT WA CHECKER BERHASIL DIJALANKAN');

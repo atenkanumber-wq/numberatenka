@@ -1,0 +1,200 @@
+"""
+Bot Telegram WA Checker (Python).
+
+Alur: bot ini memanggil WA service (Node, port 3000) lewat HTTP,
+lalu polling event (QR / pairing code / status) untuk dikirim ke pengguna.
+"""
+import base64
+import logging
+import os
+import threading
+import time
+
+import requests
+from telegram import ReplyKeyboardMarkup, Update
+from telegram.ext import (ApplicationBuilder, CommandHandler, ContextTypes,
+                          MessageHandler, filters)
+
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+SERVICE = os.getenv("WA_SERVICE", "http://127.0.0.1:3000")
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+MENU = [["🔗 WA Pairing"], ["📡 Cek Status"], ["❌ Disconnect", "❓ Bantuan"]]
+KEYBOARD = ReplyKeyboardMarkup(MENU, resize_keyboard=True)
+
+# State per chat
+awaiting_input = {}      # chat_id -> True (menunggu input nomor)
+last_event_id = {}       # chat_id -> id event terakhir
+active_chats = set()     # chat yang sedang menunggu event pairing
+
+app = None  # diisi di main()
+
+
+def normalize_phone(raw):
+    p = "".join(ch for ch in str(raw) if ch.isdigit())
+    if p.startswith("0"):
+        p = "62" + p[1:]
+    elif p.startswith("8"):
+        p = "62" + p
+    return p
+
+
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "Selamat datang di *WA Checker*! 🚀\nPilih menu di bawah.",
+        reply_markup=KEYBOARD,
+        parse_mode="Markdown",
+    )
+
+
+async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_id = update.effective_chat.id
+    text = (update.message.text or "").strip()
+
+    if text == "🔗 WA Pairing":
+        awaiting_input[chat_id] = True
+        await update.message.reply_text(
+            "Kirim nomor WhatsApp kamu dalam format internasional, misal `6281234567890`,\n"
+            "atau ketik `skip` untuk pakai QR code."
+        )
+        return
+
+    if text == "📡 Cek Status":
+        try:
+            st = requests.get(f"{SERVICE}/status", timeout=5).json()
+        except Exception:
+            await update.message.reply_text("⚠️ Service WhatsApp tidak merespons.")
+            return
+        state = st.get("state", "idle")
+        phone = st.get("phone")
+        msg = f"📡 *Status:* `{state}`"
+        if phone:
+            msg += f"\n📞 Nomor: `{phone}`"
+        await update.message.reply_text(msg, parse_mode="Markdown")
+        return
+
+    if text == "❌ Disconnect":
+        try:
+            requests.post(f"{SERVICE}/disconnect", timeout=5)
+        except Exception:
+            pass
+        active_chats.discard(chat_id)
+        last_event_id.pop(chat_id, None)
+        await update.message.reply_text("✅ Sesi WhatsApp diputuskan.")
+        return
+
+    if text == "❓ Bantuan":
+        await update.message.reply_text(
+            "• *WA Pairing* — hubungkan WhatsApp (QR / kode pairing).\n"
+            "• *Cek Status* — lihat status koneksi.\n"
+            "• *Disconnect* — putuskan & hapus sesi."
+        )
+        return
+
+    # Input nomor setelah menekan WA Pairing
+    if awaiting_input.get(chat_id):
+        awaiting_input.pop(chat_id, None)
+        phone = None
+        if text.lower() != "skip":
+            phone = normalize_phone(text)
+            if len(phone) < 10:
+                await update.message.reply_text("⚠️ Nomor tidak valid. Coba lagi.")
+                return
+        payload = {"chatId": str(chat_id)}
+        if phone:
+            payload["phone"] = phone
+        try:
+            requests.post(f"{SERVICE}/connect", json=payload, timeout=5)
+        except Exception:
+            await update.message.reply_text("⚠️ Service WhatsApp tidak merespons.")
+            return
+        active_chats.add(chat_id)
+        last_event_id.setdefault(chat_id, 0)
+        await update.message.reply_text("⏳ Menghubungkan... Tunggu QR / kode pairing ya.")
+        return
+
+    await update.message.reply_text("Gunakan menu di bawah ya.", reply_markup=KEYBOARD)
+
+
+def handle_event(chat_id, ev):
+    t = ev.get("type")
+    data = ev.get("data") or {}
+
+    if t == "qr":
+        try:
+            img = base64.b64decode(data["image"])
+            app.bot.send_photo(
+                chat_id,
+                img,
+                caption="📱 Scan QR ini dengan WhatsApp:\n"
+                        "Settings → Linked Devices → Link a Device",
+            )
+        except Exception as e:
+            logging.warning("kirim QR gagal: %s", e)
+    elif t == "pairing_code":
+        code = data.get("code", "")
+        app.bot.send_message(
+            chat_id,
+            f"🔑 *Kode Pairing:* `{code}`\n"
+            "Masukkan di WhatsApp: Settings → Linked Devices → "
+            "Link with phone number instead.",
+            parse_mode="Markdown",
+        )
+    elif t == "connected":
+        phone = data.get("phone", "")
+        app.bot.send_message(chat_id, f"✅ *Terhubung ke WhatsApp!* 📞 {phone}")
+        active_chats.discard(chat_id)
+    elif t == "closed":
+        app.bot.send_message(chat_id, "⚠️ Koneksi terputus. Coba pairing ulang.")
+        active_chats.discard(chat_id)
+    elif t == "logged_out":
+        app.bot.send_message(chat_id, "🚪 Sesi logout. Lakukan pairing ulang.")
+        active_chats.discard(chat_id)
+    elif t == "pairing_error":
+        app.bot.send_message(chat_id, f"❌ Gagal pairing: {data.get('error', '?')}")
+        active_chats.discard(chat_id)
+    elif t == "qr_error":
+        app.bot.send_message(chat_id, "❌ Gagal membuat QR. Coba lagi.")
+        active_chats.discard(chat_id)
+    elif t == "already_connected":
+        app.bot.send_message(chat_id, "ℹ️ Sudah terhubung.")
+        active_chats.discard(chat_id)
+    elif t == "busy":
+        app.bot.send_message(chat_id, "⏳ Sedang ada proses pairing lain. Tunggu sebentar.")
+        active_chats.discard(chat_id)
+
+
+def poll_loop():
+    while True:
+        for chat_id in list(active_chats):
+            try:
+                since = last_event_id.get(chat_id, 0)
+                r = requests.get(f"{SERVICE}/events", params={"since": since}, timeout=5)
+                data = r.json()
+                last_event_id[chat_id] = data.get("next", since)
+                for ev in data.get("events", []):
+                    if str(ev.get("chatId")) != str(chat_id):
+                        continue
+                    handle_event(chat_id, ev)
+            except Exception as e:
+                logging.warning("poll error: %s", e)
+        time.sleep(1.5)
+
+
+def main():
+    global app
+    if not BOT_TOKEN:
+        raise SystemExit("BOT_TOKEN belum diatur di .env")
+
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
+
+    threading.Thread(target=poll_loop, daemon=True).start()
+    logging.info("Bot WA Checker (Python) berjalan...")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()

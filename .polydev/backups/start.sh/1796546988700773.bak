@@ -1,0 +1,20 @@
+#!/bin/sh
+# Start the WA Checker bot cleanly (only ONE instance).
+cd "$(dirname "$0")" || exit 1
+
+echo "==> Menghentikan instance bot lama..."
+pkill -f "node server.js" 2>/dev/null
+sleep 2
+
+echo "==> Memastikan versi node-telegram-bot-api yang benar (0.67.0)..."
+npm install --save-exact node-telegram-bot-api@0.67.0 --no-audit --no-fund --fetch-retries=3
+
+echo "==> Menjalankan bot..."
+nohup node server.js > bot.log 2>&1 &
+sleep 5
+
+echo "==> Log bot:"
+cat bot.log
+echo
+echo "==> Proses:"
+ps aux | grep "node server.js" | grep -v grep
